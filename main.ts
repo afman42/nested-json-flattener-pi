@@ -46,25 +46,26 @@ const text = []; // scan state shared with helper functions below
 // parse a JSON string starting at s[i] === '"'; returns [value, nextIndex]
 function parseString(t, i) {
   const start = i + 1;
-  let j = start;
-  let hasEscape = false;
-  for (;;) {
-    const k = t.indexOf('"', j);
-    // count backslashes immediately before k
-    let n = 0;
-    let p = k - 1;
-    while (p >= 0 && t.charCodeAt(p) === 92) { n++; p--; }
-    if (k < 0 || (n & 1) === 0) { j = k; break; } // unescaped closing quote
-    hasEscape = true;
-    j = k + 1;
+  const k = t.indexOf('"', start);
+  if (k >= 0) {
+    const b = t.indexOf('\\', start);
+    // no backslash at or before the closing quote => plain slice, no escapes
+    if (b < 0 || b > k) return [t.slice(start, k), k + 1];
   }
-  const raw = t.slice(start, j);
-  if (!hasEscape && raw.indexOf('\\') < 0) return [raw, j + 1];
+  let j = start;
+  for (;;) {
+    const k2 = t.indexOf('"', j);
+    // count backslashes immediately before k2
+    let n = 0;
+    let p = k2 - 1;
+    while (p >= 0 && t.charCodeAt(p) === 92) { n++; p--; }
+    if (k2 < 0 || (n & 1) === 0) { j = k2; break; } // unescaped closing quote
+    j = k2 + 1;
+  }
   return [JSON.parse(t.slice(start - 1, j + 1)), j + 1];
 }
 
-function skipWS(i) {
-  const t = text[0];
+function skipWS(t, i) {
   let c = t.charCodeAt(i);
   while (c <= WS_MAX) { i++; c = t.charCodeAt(i); }
   return i;
@@ -143,16 +144,16 @@ function escapeCell(s) {
 // parse object at t[i] === '{' into row cells
 function parseObject(node, cells, i) {
   const t = text[0];
-  i = skipWS(i) + 1; // past '{'
-  i = skipWS(i);
+  i = skipWS(t, i) + 1; // past '{'
+  i = skipWS(t, i);
   if (t.charCodeAt(i) === 125) return i + 1; // '}'
   while (true) {
     // key string
-    i = skipWS(i);
+    i = skipWS(t, i);
     let kv;
     [kv, i] = parseString(t, i);
-    i = skipWS(i) + 1; // past ':'
-    i = skipWS(i);
+    i = skipWS(t, i) + 1; // past ':'
+    i = skipWS(t, i);
     const child = intern(node, kv);
     const c = t.charCodeAt(i);
     if (c === 123) { // '{'
@@ -179,11 +180,11 @@ function parseObject(node, cells, i) {
       // null and missing -> no cell, but column named
       if (tok === 'null') leaf(child);
     }
-    i = skipWS(i);
+    i = skipWS(t, i);
     const d = t.charCodeAt(i);
     i++; // past ',' or '}'
     if (d === 125) return i;
-    i = skipWS(i);
+    i = skipWS(t, i);
   }
 }
 
@@ -198,17 +199,17 @@ for (const entry of fs.readdirSync(IN, { withFileTypes: true })) {
   colIndex.clear();
   lines.length = 0;
   const t = text[0];
-  let i = skipWS(0);
+  let i = skipWS(t, 0);
   // top-level array
-  i = skipWS(i + 1); // past '['
+  i = skipWS(t, i + 1); // past '['
   if (t.charCodeAt(i) === 93) {
     // empty array: header only (single empty line)
   } else {
     let first = true;
     while (true) {
-      i = skipWS(i);
+      i = skipWS(t, i);
       if (t.charCodeAt(i) === 93) { i++; break; }
-      if (!first) { i++; i = skipWS(i); } // past ','
+      if (!first) { i++; i = skipWS(t, i); } // past ','
       first = false;
       if (t.charCodeAt(i) === 93) { i++; break; }
       const cells = [];
